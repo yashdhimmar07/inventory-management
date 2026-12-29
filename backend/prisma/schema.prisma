@@ -1,0 +1,111 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrganizationRole {
+  ADMIN
+  MANAGER
+  STAFF
+
+  @@map("organization_role")
+}
+
+model Organization {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(150)
+  slug        String       @unique @db.VarChar(80)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3) @map("updated_at")
+  memberships Membership[]
+  warehouses  Warehouse[]
+  products    Product[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique @db.VarChar(320)
+  passwordHash String       @db.VarChar(255) @map("password_hash")
+  fullName     String       @db.VarChar(150) @map("full_name")
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt    DateTime     @updatedAt @db.Timestamptz(3) @map("updated_at")
+  memberships  Membership[]
+
+  @@map("users")
+}
+
+model Membership {
+  organizationId String           @db.Uuid @map("organization_id")
+  userId         String           @db.Uuid @map("user_id")
+  role           OrganizationRole @default(STAFF)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3) @map("created_at")
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model Warehouse {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid @map("organization_id")
+  name           String      @db.VarChar(120)
+  code           String      @db.VarChar(40)
+  address        String?     @db.VarChar(255)
+  archivedAt     DateTime?   @db.Timestamptz(3) @map("archived_at")
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3) @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventory      Inventory[] @relation("WarehouseInventory")
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt])
+  @@map("warehouses")
+}
+
+model Product {
+  id             String      @id @default(uuid()) @db.Uuid
+  organizationId String      @db.Uuid @map("organization_id")
+  name           String      @db.VarChar(160)
+  sku            String      @db.VarChar(64)
+  description    String?     @db.Text
+  minimumStock   Int         @default(0) @map("minimum_stock")
+  archivedAt     DateTime?   @db.Timestamptz(3) @map("archived_at")
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt      DateTime    @updatedAt @db.Timestamptz(3) @map("updated_at")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inventory      Inventory[] @relation("ProductInventory")
+
+  @@unique([organizationId, sku])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt])
+  @@map("products")
+}
+
+model Inventory {
+  organizationId String    @db.Uuid @map("organization_id")
+  warehouseId    String    @db.Uuid @map("warehouse_id")
+  productId      String    @db.Uuid @map("product_id")
+  quantity       Int       @default(0)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3) @map("updated_at")
+  warehouse      Warehouse @relation("WarehouseInventory", fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Cascade)
+  product        Product   @relation("ProductInventory", fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([organizationId, warehouseId, productId])
+  @@index([organizationId, productId])
+  @@map("inventory")
+}
