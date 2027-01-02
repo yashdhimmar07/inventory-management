@@ -7,35 +7,56 @@ import { createAccessToken } from "./auth.tokens.ts";
 import { InvalidCredentialsError, authenticate } from "./auth.service.ts";
 import { prisma } from "../../lib/prisma.ts";
 import { requireAuth } from "./auth.middleware.ts";
+import { rateLimit } from "express-rate-limit";
 
 const authRouter = Router();
 
-authRouter.post("/register", async (request, response, next) => {
-  const parsed = registerSchema.safeParse(request.body);
-
-  if (!parsed.success) {
-    return response.status(400).json({
-      message: "Invalid registration details.",
-      errors: parsed.error.issues.map((issue) => ({
-        field: issue.path.join("."),
-        message: issue.message,
-      })),
-    });
-  }
-
-  try {
-    const result = await register(parsed.data);
-    return response.status(201).json(result);
-  } catch (error) {
-    if (error instanceof RegistrationConflictError) {
-      return response.status(409).json({ message: error.message });
-    }
-
-    return next(error);
-  }
+const registerLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many registration attempts. Try again later." },
 });
 
-authRouter.post("/login", async (request, response, next) => {
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts. Try again later." },
+});
+
+authRouter.post(
+  "/register",
+  registerLimiter,
+  async (request, response, next) => {
+    const parsed = registerSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      return response.status(400).json({
+        message: "Invalid registration details.",
+        errors: parsed.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    try {
+      const result = await register(parsed.data);
+      return response.status(201).json(result);
+    } catch (error) {
+      if (error instanceof RegistrationConflictError) {
+        return response.status(409).json({ message: error.message });
+      }
+
+      return next(error);
+    }
+  },
+);
+
+authRouter.post("/login", loginLimiter, async (request, response, next) => {
   const parsed = loginSchema.safeParse(request.body);
 
   if (!parsed.success) {
@@ -68,6 +89,17 @@ authRouter.post("/login", async (request, response, next) => {
 
     return next(error);
   }
+});
+
+authRouter.post("/logout", (_request, response) => {
+  response.clearCookie("inventory_session", {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api",
+  });
+
+  return response.sendStatus(204);
 });
 
 authRouter.get("/me", requireAuth, async (_request, response, next) => {

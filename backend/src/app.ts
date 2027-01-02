@@ -4,6 +4,7 @@ import helmet from "helmet";
 import cors from "cors";
 import { env } from "./config/env.ts";
 import { authRouter } from "./modules/auth/auth.routes.ts";
+import { organizationRouter } from "./modules/organizations/organization.routes.ts";
 
 const app = express();
 
@@ -14,6 +15,7 @@ app.use(cookieParser());
 app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
 
 app.use("/api/auth", authRouter);
+app.use("/api/organizations", organizationRouter);
 
 app.get("/api/health", (_request, response) => {
   response.status(200).json({ status: "ok" });
